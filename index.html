@@ -4,11 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>OKOK Scale (Web Bluetooth)</title>
-  <link rel="stylesheet" href="styles.css?v=8" />
+  <link rel="stylesheet" href="styles.css?v=9" />
 </head>
 <body>
   <header class="topbar">
-    <h1>OKOK Scale <small style="font-size:0.7rem;color:#60706e">v8</small></h1>
+    <h1>OKOK Scale <small style="font-size:0.7rem;color:#60706e">v9</small></h1>
     <span id="ble-status" class="badge">Desconectado</span>
   </header>
 
@@ -19,17 +19,23 @@
       <p id="device-name" class="device-sub"></p>
 
       <div class="actions">
-        <button id="btn-connect" class="btn btn-primary">
-          Conectar Balança (BLE)
-        </button>
-        <button id="btn-watch-adv" class="btn btn-secondary">
-          Só Anúncios (Adv)
+        <button id="btn-watch-adv" class="btn btn-primary">
+          Pesar Agora (BLE)
         </button>
         <button id="btn-save-ble" class="btn btn-success" hidden>
           Registrar Peso
         </button>
         <button id="btn-manual" class="btn btn-secondary">
           + Manual
+        </button>
+      </div>
+
+      <div style="margin-top:10px;display:flex;gap:14px;justify-content:center;flex-wrap:wrap;">
+        <button id="btn-change-scale" class="btn-link" style="margin-top:0" hidden>
+          Trocar Balança
+        </button>
+        <button id="btn-connect" class="btn-link" style="margin-top:0">
+          Modo GATT (Avançado)
         </button>
       </div>
 
@@ -79,6 +85,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="app.js?v=8"></script>
+  <script type="module" src="app.js?v=9"></script>
 </body>
 </html>

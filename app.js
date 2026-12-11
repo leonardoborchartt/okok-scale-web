@@ -1,6 +1,7 @@
-import { formatHex, parseScaleBytes } from './parser.js?v=8';
+import { formatHex, parseScaleBytes } from './parser.js?v=9';
 
 const STORAGE_KEY = 'okok_web_weight_records_v1';
+const SAVED_SCALE_KEY = 'okok_saved_scale_v1';
 
 // Serviços BLE comuns em balanças corporais (UUIDs 128-bit sem duplicatas para compatibilidade com Bluefy)
 const OPTIONAL_SERVICES = [
@@ -17,6 +18,7 @@ const weightEl = document.getElementById('weight-display');
 const deviceNameEl = document.getElementById('device-name');
 const btnConnect = document.getElementById('btn-connect');
 const btnWatchAdv = document.getElementById('btn-watch-adv');
+const btnChangeScale = document.getElementById('btn-change-scale');
 const btnSaveBle = document.getElementById('btn-save-ble');
 const btnManual = document.getElementById('btn-manual');
 const btnLeScan = document.getElementById('btn-lescan');
@@ -374,34 +376,95 @@ function handleAdvertisementEvent(event, fallbackName) {
   appendLog(`Adv [${name}] (rssi=${event.rssi ?? '?'}${uuids}): ${parts.length ? parts.join(' | ') : 'sem payload'}`);
 }
 
-async function watchScaleAdvertisementsOnly() {
+let watchingDevices = new Set();
+
+function getSavedScale() {
+  try {
+    const raw = localStorage.getItem(SAVED_SCALE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveScaleInfo(device) {
+  if (!device?.id) return;
+  localStorage.setItem(
+    SAVED_SCALE_KEY,
+    JSON.stringify({ id: device.id, name: device.name || 'Balança OKOK' })
+  );
+  btnChangeScale.hidden = false;
+}
+
+async function startWatchingDevice(device) {
+  const name = device.name || 'Balança OKOK';
+  saveScaleInfo(device);
+
+  if (typeof device.watchAdvertisements !== 'function') {
+    appendLog('watchAdvertisements não disponível neste navegador.');
+    return;
+  }
+
+  if (!watchingDevices.has(device.id || name)) {
+    watchingDevices.add(device.id || name);
+    device.addEventListener('advertisementreceived', (ev) =>
+      handleAdvertisementEvent(ev, name)
+    );
+  }
+
+  await device.watchAdvertisements();
+  statusEl.textContent = `Escutando: ${name}`;
+  appendLog(`Escutando balança (${device.id || name})! Pode subir na balança.`);
+}
+
+async function tryReconnectSavedScale({ silent = false } = {}) {
+  const saved = getSavedScale();
+  if (saved) btnChangeScale.hidden = false;
+
+  if (!navigator.bluetooth || typeof navigator.bluetooth.getDevices !== 'function') {
+    if (!silent) {
+      appendLog('getDevices() não suportado no Bluefy; abrindo seletor...');
+    }
+    return false;
+  }
+
+  try {
+    const devices = await navigator.bluetooth.getDevices();
+    if (!devices || devices.length === 0) {
+      if (!silent) appendLog('Nenhum dispositivo salvo encontrado no navegador.');
+      return false;
+    }
+
+    const target = saved
+      ? devices.find((d) => d.id === saved.id) || devices[0]
+      : devices[0];
+
+    appendLog(`Reconectando direto na balança salva: ${target.id || target.name}`);
+    await startWatchingDevice(target);
+    return true;
+  } catch (err) {
+    if (!silent) appendLog(`Reconectar falhou: ${formatError(err)}`);
+    return false;
+  }
+}
+
+async function watchScaleAdvertisementsOnly(forcePicker = false) {
   if (!navigator.bluetooth) {
     alert('Web Bluetooth não disponível. Use o Bluefy no iPhone.');
     return;
   }
   try {
-    statusEl.textContent = 'Buscando (Adv)...';
+    if (!forcePicker) {
+      const reconnected = await tryReconnectSavedScale();
+      if (reconnected) return;
+    }
+
+    statusEl.textContent = 'Buscando...';
     const device = await navigator.bluetooth.requestDevice({
       acceptAllDevices: true,
     });
-    const name = device.name || 'Dispositivo BLE';
-    appendLog(`Selecionado (Adv): ${name} (${device.id || 'sem id'})`);
-
-    if (typeof device.watchAdvertisements !== 'function') {
-      appendLog('watchAdvertisements não disponível neste navegador.');
-      return;
-    }
-
-    device.addEventListener('advertisementreceived', (ev) =>
-      handleAdvertisementEvent(ev, name)
-    );
-    navigator.bluetooth.addEventListener('advertisementreceived', (ev) =>
-      handleAdvertisementEvent(ev, name)
-    );
-
-    await device.watchAdvertisements();
-    statusEl.textContent = `Escutando: ${name}`;
-    appendLog('Escutando anúncios sem GATT! Fique em cima da balança por 5s...');
+    appendLog(`Selecionado: ${device.name || 'Balança'} (${device.id || 'sem id'})`);
+    await startWatchingDevice(device);
   } catch (err) {
     statusEl.textContent = 'Desconectado';
     appendLog(`Erro [Adv]: ${formatError(err)}`);
@@ -409,8 +472,12 @@ async function watchScaleAdvertisementsOnly() {
 }
 
 btnConnect.addEventListener('click', connectScale);
-btnWatchAdv.addEventListener('click', watchScaleAdvertisementsOnly);
+btnWatchAdv.addEventListener('click', () => watchScaleAdvertisementsOnly(false));
+btnChangeScale.addEventListener('click', () => watchScaleAdvertisementsOnly(true));
 btnLeScan.addEventListener('click', startPassiveLeScan);
+
+// Tenta reconectar automaticamente ao abrir a página
+tryReconnectSavedScale({ silent: true });
 
 btnSaveBle.addEventListener('click', () => {
   if (!liveReading) return;
