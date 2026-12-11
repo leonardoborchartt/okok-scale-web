@@ -4,68 +4,149 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>OKOK Scale (Web Bluetooth)</title>
-  <link rel="stylesheet" href="styles.css?v=11" />
+  <link rel="stylesheet" href="styles.css?v=12" />
 </head>
 <body>
   <header class="topbar">
-    <h1>OKOK Scale <small style="font-size:0.7rem;color:#60706e">v11</small></h1>
+    <h1>OKOK Scale <small style="font-size:0.7rem;color:#60706e">v12</small></h1>
     <div style="display:flex;gap:6px;align-items:center;">
       <span id="cloud-status" class="badge" style="background:#e3f2fd;color:#1565c0">Nuvem: ...</span>
       <span id="ble-status" class="badge">Desconectado</span>
     </div>
   </header>
 
+  <nav class="tabs" role="tablist">
+    <button class="tab-btn active" data-tab="weigh" role="tab" aria-selected="true">
+      Pesagem
+    </button>
+    <button class="tab-btn" data-tab="analytics" role="tab" aria-selected="false">
+      Análise &amp; Gráfico
+    </button>
+  </nav>
+
   <main class="container">
-    <section class="card hero-card">
-      <p id="reading-label" class="muted">Último peso registrado</p>
-      <div id="weight-display" class="weight-value">--.-- kg</div>
-      <p id="device-name" class="device-sub"></p>
+    <!-- ABA 1: PESAGEM -->
+    <div id="tab-weigh" class="tab-panel active">
+      <section class="card hero-card">
+        <p id="reading-label" class="muted">Último peso registrado</p>
+        <div id="weight-display" class="weight-value">--.-- kg</div>
+        <p id="device-name" class="device-sub"></p>
 
-      <div class="actions">
-        <button id="btn-watch-adv" class="btn btn-primary">
-          Pesar Agora (BLE)
-        </button>
-        <button id="btn-save-ble" class="btn btn-success" hidden>
-          Registrar Peso
-        </button>
-        <button id="btn-manual" class="btn btn-secondary">
-          + Manual
-        </button>
-      </div>
+        <div class="actions">
+          <button id="btn-watch-adv" class="btn btn-primary">
+            Pesar Agora (BLE)
+          </button>
+          <button id="btn-save-ble" class="btn btn-success" hidden>
+            Registrar Peso
+          </button>
+          <button id="btn-manual" class="btn btn-secondary">
+            + Manual
+          </button>
+        </div>
 
-      <div style="margin-top:10px;display:flex;gap:14px;justify-content:center;flex-wrap:wrap;">
-        <button id="btn-change-scale" class="btn-link" style="margin-top:0" hidden>
-          Trocar Balança
+        <div style="margin-top:10px;display:flex;gap:14px;justify-content:center;flex-wrap:wrap;">
+          <button id="btn-change-scale" class="btn-link" style="margin-top:0" hidden>
+            Trocar Balança
+          </button>
+          <button id="btn-connect" class="btn-link" style="margin-top:0">
+            Modo GATT (Avançado)
+          </button>
+        </div>
+
+        <button id="btn-lescan" class="btn-link" hidden>
+          Tentar Scan Passivo (Advertisement)
         </button>
-        <button id="btn-connect" class="btn-link" style="margin-top:0">
-          Modo GATT (Avançado)
-        </button>
-      </div>
+      </section>
 
-      <button id="btn-lescan" class="btn-link" hidden>
-        Tentar Scan Passivo (Advertisement)
-      </button>
-    </section>
+      <section class="card">
+        <div class="section-header">
+          <h2>Histórico (<span id="history-count">0</span>)</h2>
+        </div>
+        <div id="history-list" class="history-list">
+          <p class="empty-msg">Nenhum peso registrado ainda.</p>
+        </div>
+      </section>
 
-    <section class="card">
-      <div class="section-header">
-        <h2>Histórico (<span id="history-count">0</span>)</h2>
-      </div>
-      <div id="history-list" class="history-list">
-        <p class="empty-msg">Nenhum peso registrado ainda.</p>
-      </div>
-    </section>
+      <section class="card">
+        <div class="section-header">
+          <h2>Inspetor BLE (Hex)</h2>
+          <button id="btn-copy-logs" class="btn-small">Copiar Logs</button>
+        </div>
+        <p class="hint">
+          Suba na balança após conectar. Se o peso não aparecer acima, copie os bytes abaixo e me envie para ajustarmos o parser exato da sua balança.
+        </p>
+        <pre id="ble-logs" class="log-box">Aguardando conexão Bluetooth...</pre>
+      </section>
+    </div>
 
-    <section class="card">
-      <div class="section-header">
-        <h2>Inspetor BLE (Hex)</h2>
-        <button id="btn-copy-logs" class="btn-small">Copiar Logs</button>
-      </div>
-      <p class="hint">
-        Suba na balança após conectar. Se o peso não aparecer acima, copie os bytes abaixo e me envie para ajustarmos o parser exato da sua balança.
-      </p>
-      <pre id="ble-logs" class="log-box">Aguardando conexão Bluetooth...</pre>
-    </section>
+    <!-- ABA 2: ANÁLISE & GRÁFICO -->
+    <div id="tab-analytics" class="tab-panel" hidden>
+      <section class="card">
+        <div class="section-header">
+          <h2>Evolução do Peso</h2>
+          <div class="period-filter" role="group" aria-label="Período">
+            <button class="period-btn" data-days="7">7d</button>
+            <button class="period-btn active" data-days="30">30d</button>
+            <button class="period-btn" data-days="0">Tudo</button>
+          </div>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-box">
+            <span class="stat-label">Atual</span>
+            <strong id="stat-current" class="stat-val">--</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Vs. anterior</span>
+            <strong id="stat-delta-prev" class="stat-val">--</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">No período</span>
+            <strong id="stat-delta-period" class="stat-val">--</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Média</span>
+            <strong id="stat-avg" class="stat-val">--</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Mínimo</span>
+            <strong id="stat-min" class="stat-val">--</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Máximo</span>
+            <strong id="stat-max" class="stat-val">--</strong>
+          </div>
+        </div>
+
+        <div id="chart-selected" class="chart-selected">
+          Toque ou passe o mouse em um ponto do gráfico para ver detalhes.
+        </div>
+        <div id="chart-container" class="chart-container"></div>
+      </section>
+
+      <section class="card">
+        <div class="section-header">
+          <h2>Tabela de Análise (<span id="analysis-count">0</span>)</h2>
+        </div>
+        <div class="table-wrap">
+          <table class="analysis-table">
+            <thead>
+              <tr>
+                <th>Data / Hora</th>
+                <th>Peso</th>
+                <th>Var.</th>
+                <th>Imp.</th>
+              </tr>
+            </thead>
+            <tbody id="analysis-tbody">
+              <tr>
+                <td colspan="4" class="empty-msg">Nenhum registro no período.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
   </main>
 
   <dialog id="manual-dialog" class="dialog">
@@ -88,6 +169,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="app.js?v=11"></script>
+  <script type="module" src="app.js?v=12"></script>
 </body>
 </html>

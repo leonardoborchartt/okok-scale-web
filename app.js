@@ -1,9 +1,10 @@
-import { formatHex, parseScaleBytes } from './parser.js?v=11';
+import { formatHex, parseScaleBytes } from './parser.js?v=12';
 import {
   deleteCloudRecord,
   fetchCloudRecords,
   upsertCloudRecord,
-} from './supabase_sync.js?v=11';
+} from './supabase_sync.js?v=12';
+import { renderAnalytics } from './analytics.js?v=12';
 
 const STORAGE_KEY = 'okok_web_weight_records_v1';
 const SAVED_SCALE_KEY = 'okok_saved_scale_v1';
@@ -41,6 +42,7 @@ const btnCancelManual = document.getElementById('btn-cancel-manual');
 let liveReading = null;
 let connectedDeviceName = null;
 let activeDevice = null;
+let currentPeriodDays = 30;
 
 function appendLog(msg) {
   const time = new Date().toLocaleTimeString('pt-BR');
@@ -184,6 +186,8 @@ function renderHistory() {
     item.append(info, delBtn);
     historyListEl.appendChild(item);
   }
+
+  renderAnalytics({ records, days: currentPeriodDays });
 }
 
 function handleReading(parsed, deviceName) {
@@ -591,6 +595,35 @@ btnCopyLogs.addEventListener('click', async () => {
   } catch {
     appendLog('Não foi possível copiar automaticamente; selecione o texto acima.');
   }
+});
+
+document.querySelectorAll('.tab-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const target = btn.getAttribute('data-tab');
+    document.querySelectorAll('.tab-btn').forEach((b) => {
+      const active = b === btn;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-selected', String(active));
+    });
+    document.querySelectorAll('.tab-panel').forEach((panel) => {
+      const match = panel.id === `tab-${target}`;
+      panel.hidden = !match;
+      panel.classList.toggle('active', match);
+    });
+    if (target === 'analytics') {
+      renderAnalytics({ records: loadRecords(), days: currentPeriodDays });
+    }
+  });
+});
+
+document.querySelectorAll('.period-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    currentPeriodDays = Number(btn.getAttribute('data-days'));
+    document
+      .querySelectorAll('.period-btn')
+      .forEach((b) => b.classList.toggle('active', b === btn));
+    renderAnalytics({ records: loadRecords(), days: currentPeriodDays });
+  });
 });
 
 renderHistory();
