@@ -1,10 +1,10 @@
-import { formatHex, parseScaleBytes } from './parser.js?v=12';
+import { formatHex, parseScaleBytes } from './parser.js?v=13';
 import {
   deleteCloudRecord,
   fetchCloudRecords,
   upsertCloudRecord,
-} from './supabase_sync.js?v=12';
-import { renderAnalytics } from './analytics.js?v=12';
+} from './supabase_sync.js?v=13';
+import { renderAnalytics } from './analytics.js?v=13';
 
 const STORAGE_KEY = 'okok_web_weight_records_v1';
 const SAVED_SCALE_KEY = 'okok_saved_scale_v1';
@@ -134,7 +134,7 @@ async function syncWithSupabase() {
         await upsertCloudRecord(r);
       }
     }
-    const cloud = await fetchCloudRecords(100);
+    const cloud = await fetchCloudRecords(500);
     saveRecords(cloud);
     renderHistory();
     setCloudStatus('Nuvem: OK');

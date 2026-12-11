@@ -12,8 +12,8 @@ function baseHeaders(extra = {}) {
   };
 }
 
-export async function fetchCloudRecords(limit = 100) {
-  const url = `${TABLE_ENDPOINT}?select=client_id,weight_kg,impedance_ohm,source,device_name,raw_hex,recorded_at&order=recorded_at.desc&limit=${limit}`;
+export async function fetchCloudRecords(limit = 500) {
+  const url = `${TABLE_ENDPOINT}?select=client_id,weight_kg,impedance_ohm,bmi,body_fat_pct,source,device_name,raw_hex,recorded_at&order=recorded_at.desc&limit=${limit}`;
   const res = await fetch(url, { headers: baseHeaders() });
   if (!res.ok) {
     throw new Error(`Supabase GET ${res.status}: ${await res.text()}`);
@@ -23,6 +23,11 @@ export async function fetchCloudRecords(limit = 100) {
     id: row.client_id || `${Date.parse(row.recorded_at)}`,
     weightKg: Number(row.weight_kg),
     impedanceOhm: row.impedance_ohm ?? null,
+    bmi: row.bmi !== null && row.bmi !== undefined ? Number(row.bmi) : null,
+    bodyFatPct:
+      row.body_fat_pct !== null && row.body_fat_pct !== undefined
+        ? Number(row.body_fat_pct)
+        : null,
     source: row.source || 'ble',
     deviceName: row.device_name || null,
     rawHex: row.raw_hex || null,
