@@ -1,4 +1,4 @@
-import { formatHex, parseScaleBytes } from './parser.js?v=4';
+import { formatHex, parseScaleBytes } from './parser.js?v=5';
 
 const STORAGE_KEY = 'okok_web_weight_records_v1';
 
@@ -16,6 +16,7 @@ const labelEl = document.getElementById('reading-label');
 const weightEl = document.getElementById('weight-display');
 const deviceNameEl = document.getElementById('device-name');
 const btnConnect = document.getElementById('btn-connect');
+const btnWatchAdv = document.getElementById('btn-watch-adv');
 const btnSaveBle = document.getElementById('btn-save-ble');
 const btnManual = document.getElementById('btn-manual');
 const btnLeScan = document.getElementById('btn-lescan');
@@ -311,7 +312,65 @@ if (navigator.bluetooth?.requestLEScan) {
   btnLeScan.hidden = false;
 }
 
+function handleAdvertisementEvent(event, fallbackName) {
+  const name = event.device?.name || event.name || fallbackName || 'BLE';
+  const parts = [];
+  if (event.manufacturerData && typeof event.manufacturerData.entries === 'function') {
+    for (const [id, dv] of event.manufacturerData.entries()) {
+      const hex = formatHex(dv);
+      parts.push(`Mfr 0x${id.toString(16)}: ${hex}`);
+      const parsed = parseScaleBytes(dv);
+      if (parsed) handleReading(parsed, name);
+    }
+  }
+  if (event.serviceData && typeof event.serviceData.entries === 'function') {
+    for (const [uuid, dv] of event.serviceData.entries()) {
+      const hex = formatHex(dv);
+      parts.push(`Svc ${uuid}: ${hex}`);
+      const parsed = parseScaleBytes(dv, uuid);
+      if (parsed) handleReading(parsed, name);
+    }
+  }
+  const extra = `rssi=${event.rssi ?? '?'} keys=[${Object.keys(event || {}).join(',')}]`;
+  appendLog(`Adv [${name}] (${extra}): ${parts.length ? parts.join(' | ') : 'sem payload'}`);
+}
+
+async function watchScaleAdvertisementsOnly() {
+  if (!navigator.bluetooth) {
+    alert('Web Bluetooth não disponível. Use o Bluefy no iPhone.');
+    return;
+  }
+  try {
+    statusEl.textContent = 'Buscando (Adv)...';
+    const device = await navigator.bluetooth.requestDevice({
+      acceptAllDevices: true,
+    });
+    const name = device.name || 'Dispositivo BLE';
+    appendLog(`Selecionado (Adv): ${name} (${device.id || 'sem id'})`);
+
+    if (typeof device.watchAdvertisements !== 'function') {
+      appendLog('watchAdvertisements não disponível neste navegador.');
+      return;
+    }
+
+    device.addEventListener('advertisementreceived', (ev) =>
+      handleAdvertisementEvent(ev, name)
+    );
+    navigator.bluetooth.addEventListener('advertisementreceived', (ev) =>
+      handleAdvertisementEvent(ev, name)
+    );
+
+    await device.watchAdvertisements();
+    statusEl.textContent = `Escutando: ${name}`;
+    appendLog('Escutando anúncios sem GATT! Fique em cima da balança por 5s...');
+  } catch (err) {
+    statusEl.textContent = 'Desconectado';
+    appendLog(`Erro [Adv]: ${formatError(err)}`);
+  }
+}
+
 btnConnect.addEventListener('click', connectScale);
+btnWatchAdv.addEventListener('click', watchScaleAdvertisementsOnly);
 btnLeScan.addEventListener('click', startPassiveLeScan);
 
 btnSaveBle.addEventListener('click', () => {
