@@ -1,4 +1,4 @@
-import { formatHex, parseScaleBytes } from './parser.js?v=6';
+import { formatHex, parseScaleBytes } from './parser.js?v=7';
 
 const STORAGE_KEY = 'okok_web_weight_records_v1';
 
@@ -346,6 +346,10 @@ function handleAdvertisementEvent(event, fallbackName) {
     }
   } else if (event.manufacturerData) {
     parts.push(`MfrRaw=${describeField(event.manufacturerData)}`);
+    if (event.manufacturerData instanceof ArrayBuffer || ArrayBuffer.isView(event.manufacturerData)) {
+      const parsed = parseScaleBytes(event.manufacturerData);
+      if (parsed) handleReading(parsed, name);
+    }
   }
 
   if (event.serviceData && typeof event.serviceData.entries === 'function') {
@@ -357,6 +361,10 @@ function handleAdvertisementEvent(event, fallbackName) {
     }
   } else if (event.serviceData) {
     parts.push(`SvcRaw=${describeField(event.serviceData)}`);
+    if (event.serviceData instanceof ArrayBuffer || ArrayBuffer.isView(event.serviceData)) {
+      const parsed = parseScaleBytes(event.serviceData);
+      if (parsed) handleReading(parsed, name);
+    }
   }
 
   const uuids = Array.isArray(event.uuids) && event.uuids.length ? ` uuids=${event.uuids.join(',')}` : '';
