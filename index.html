@@ -3,14 +3,16 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>OKOK Scale (Web Bluetooth)</title>
-  <link rel="stylesheet" href="styles.css?v=13" />
+  <meta name="theme-color" content="#00897b" />
+  <link rel="manifest" href="manifest.json?v=14" />
+  <title>OKOK Scale</title>
+  <link rel="stylesheet" href="styles.css?v=14" />
 </head>
 <body>
   <header class="topbar">
-    <h1>OKOK Scale <small style="font-size:0.7rem;color:#60706e">v13</small></h1>
-    <div style="display:flex;gap:6px;align-items:center;">
-      <span id="cloud-status" class="badge" style="background:#e3f2fd;color:#1565c0">Nuvem: ...</span>
+    <h1>OKOK Scale <small class="ver-tag">v14</small></h1>
+    <div class="top-badges">
+      <span id="cloud-status" class="badge badge-cloud">Nuvem: ...</span>
       <span id="ble-status" class="badge">Desconectado</span>
     </div>
   </header>
@@ -28,8 +30,12 @@
     <!-- ABA 1: PESAGEM -->
     <div id="tab-weigh" class="tab-panel active">
       <section class="card hero-card">
+        <div class="live-pill-row">
+          <span id="live-pill" class="live-pill">Aguardando</span>
+        </div>
         <p id="reading-label" class="muted">Último peso registrado</p>
         <div id="weight-display" class="weight-value">--.-- kg</div>
+        <p id="bmi-live-chip" class="bmi-chip"></p>
         <p id="device-name" class="device-sub"></p>
 
         <div class="actions">
@@ -44,11 +50,16 @@
           </button>
         </div>
 
-        <div style="margin-top:10px;display:flex;gap:14px;justify-content:center;flex-wrap:wrap;">
-          <button id="btn-change-scale" class="btn-link" style="margin-top:0" hidden>
+        <label class="auto-save-row">
+          <input type="checkbox" id="chk-auto-save" />
+          <span>Registrar automaticamente ao estabilizar</span>
+        </label>
+
+        <div class="secondary-links">
+          <button id="btn-change-scale" class="btn-link" hidden>
             Trocar Balança
           </button>
-          <button id="btn-connect" class="btn-link" style="margin-top:0">
+          <button id="btn-connect" class="btn-link">
             Modo GATT (Avançado)
           </button>
         </div>
@@ -60,35 +71,48 @@
 
       <section class="card">
         <div class="section-header">
-          <h2>Histórico (<span id="history-count">0</span>)</h2>
+          <h2>Últimas pesagens (<span id="history-count">0</span>)</h2>
+          <button id="btn-goto-analytics" class="btn-small">Ver tudo</button>
         </div>
         <div id="history-list" class="history-list">
           <p class="empty-msg">Nenhum peso registrado ainda.</p>
         </div>
       </section>
 
-      <section class="card">
-        <div class="section-header">
-          <h2>Inspetor BLE (Hex)</h2>
-          <button id="btn-copy-logs" class="btn-small">Copiar Logs</button>
-        </div>
-        <p class="hint">
-          Suba na balança após conectar. Se o peso não aparecer acima, copie os bytes abaixo e me envie para ajustarmos o parser exato da sua balança.
+      <details class="card diag-details">
+        <summary class="diag-summary">
+          <span>Diagnóstico BLE (Hex)</span>
+          <button id="btn-copy-logs" type="button" class="btn-small">Copiar Logs</button>
+        </summary>
+        <p class="hint" style="margin-top:10px;">
+          Logs brutos da balança para depuração de protocolo.
         </p>
         <pre id="ble-logs" class="log-box">Aguardando conexão Bluetooth...</pre>
-      </section>
+      </details>
     </div>
 
     <!-- ABA 2: ANÁLISE & GRÁFICO -->
     <div id="tab-analytics" class="tab-panel" hidden>
       <section class="card">
         <div class="section-header">
-          <h2>Evolução do Peso</h2>
+          <h2>Evolução</h2>
           <div class="period-filter" role="group" aria-label="Período">
             <button class="period-btn" data-days="7">7d</button>
             <button class="period-btn active" data-days="30">30d</button>
             <button class="period-btn" data-days="0">Tudo</button>
           </div>
+        </div>
+
+        <div class="metric-row">
+          <div class="period-filter" role="group" aria-label="Indicador">
+            <button class="metric-btn active" data-metric="weightKg">Peso</button>
+            <button class="metric-btn" data-metric="bmi">IMC</button>
+            <button class="metric-btn" data-metric="bodyFatPct">Gordura %</button>
+          </div>
+          <label class="goal-box">
+            <span>Meta (kg):</span>
+            <input id="input-goal" type="number" step="0.5" min="30" max="200" placeholder="88" />
+          </label>
         </div>
 
         <div class="stats-grid">
@@ -126,6 +150,17 @@
 
       <section class="card">
         <div class="section-header">
+          <h2>Composição &amp; IMC</h2>
+          <label class="goal-box">
+            <span>Altura (cm):</span>
+            <input id="input-height" type="number" min="100" max="230" value="188" />
+          </label>
+        </div>
+        <div id="body-comp-grid" class="stats-grid"></div>
+      </section>
+
+      <section class="card">
+        <div class="section-header">
           <h2>Tabela de Análise (<span id="analysis-count">0</span>)</h2>
         </div>
         <div class="table-wrap">
@@ -135,12 +170,13 @@
                 <th>Data / Hora</th>
                 <th>Peso</th>
                 <th>Var.</th>
-                <th>Imp.</th>
+                <th>IMC</th>
+                <th>Gord.</th>
               </tr>
             </thead>
             <tbody id="analysis-tbody">
               <tr>
-                <td colspan="4" class="empty-msg">Nenhum registro no período.</td>
+                <td colspan="5" class="empty-msg">Nenhum registro no período.</td>
               </tr>
             </tbody>
           </table>
@@ -169,6 +205,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="app.js?v=13"></script>
+  <script type="module" src="app.js?v=14"></script>
 </body>
 </html>

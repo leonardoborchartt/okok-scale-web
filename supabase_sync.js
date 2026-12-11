@@ -13,7 +13,24 @@ function baseHeaders(extra = {}) {
 }
 
 export async function fetchCloudRecords(limit = 500) {
-  const url = `${TABLE_ENDPOINT}?select=client_id,weight_kg,impedance_ohm,bmi,body_fat_pct,source,device_name,raw_hex,recorded_at&order=recorded_at.desc&limit=${limit}`;
+  const cols = [
+    'client_id',
+    'weight_kg',
+    'impedance_ohm',
+    'bmi',
+    'body_fat_pct',
+    'muscle_pct',
+    'visceral_fat',
+    'water_pct',
+    'bmr_kcal',
+    'metabolic_age',
+    'source',
+    'device_name',
+    'raw_hex',
+    'recorded_at',
+  ].join(',');
+
+  const url = `${TABLE_ENDPOINT}?select=${cols}&order=recorded_at.desc&limit=${limit}`;
   const res = await fetch(url, { headers: baseHeaders() });
   if (!res.ok) {
     throw new Error(`Supabase GET ${res.status}: ${await res.text()}`);
@@ -23,11 +40,13 @@ export async function fetchCloudRecords(limit = 500) {
     id: row.client_id || `${Date.parse(row.recorded_at)}`,
     weightKg: Number(row.weight_kg),
     impedanceOhm: row.impedance_ohm ?? null,
-    bmi: row.bmi !== null && row.bmi !== undefined ? Number(row.bmi) : null,
-    bodyFatPct:
-      row.body_fat_pct !== null && row.body_fat_pct !== undefined
-        ? Number(row.body_fat_pct)
-        : null,
+    bmi: row.bmi != null ? Number(row.bmi) : null,
+    bodyFatPct: row.body_fat_pct != null ? Number(row.body_fat_pct) : null,
+    musclePct: row.muscle_pct != null ? Number(row.muscle_pct) : null,
+    visceralFat: row.visceral_fat != null ? Number(row.visceral_fat) : null,
+    waterPct: row.water_pct != null ? Number(row.water_pct) : null,
+    bmrKcal: row.bmr_kcal != null ? Number(row.bmr_kcal) : null,
+    metabolicAge: row.metabolic_age ?? null,
     source: row.source || 'ble',
     deviceName: row.device_name || null,
     rawHex: row.raw_hex || null,
@@ -41,6 +60,7 @@ export async function upsertCloudRecord(record) {
     client_id: record.id,
     weight_kg: record.weightKg,
     impedance_ohm: record.impedanceOhm ?? null,
+    bmi: record.bmi ?? null,
     source: record.source || 'ble',
     device_name: record.deviceName ?? null,
     raw_hex: record.rawHex ?? null,

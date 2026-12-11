@@ -1,0 +1,8 @@
+{
+  "name": "OKOK Scale",
+  "short_name": "OKOK Scale",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f4f7f6",
+  "theme_color": "#00897b"
+}

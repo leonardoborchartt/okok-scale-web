@@ -1,13 +1,20 @@
-import { formatHex, parseScaleBytes } from './parser.js?v=13';
+import { formatHex, parseScaleBytes } from './parser.js?v=14';
 import {
   deleteCloudRecord,
   fetchCloudRecords,
   upsertCloudRecord,
-} from './supabase_sync.js?v=13';
-import { renderAnalytics } from './analytics.js?v=13';
+} from './supabase_sync.js?v=14';
+import {
+  bmiCategory,
+  computeBmi,
+  renderAnalytics,
+} from './analytics.js?v=14';
 
 const STORAGE_KEY = 'okok_web_weight_records_v1';
 const SAVED_SCALE_KEY = 'okok_saved_scale_v1';
+const AUTO_SAVE_KEY = 'okok_auto_save_v1';
+const HEIGHT_KEY = 'okok_height_cm_v1';
+const GOAL_KEY = 'okok_goal_kg_v1';
 
 // Serviços BLE comuns em balanças corporais (UUIDs 128-bit sem duplicatas para compatibilidade com Bluefy)
 const OPTIONAL_SERVICES = [
@@ -20,8 +27,10 @@ const OPTIONAL_SERVICES = [
 
 const statusEl = document.getElementById('ble-status');
 const cloudStatusEl = document.getElementById('cloud-status');
+const livePillEl = document.getElementById('live-pill');
 const labelEl = document.getElementById('reading-label');
 const weightEl = document.getElementById('weight-display');
+const bmiLiveChipEl = document.getElementById('bmi-live-chip');
 const deviceNameEl = document.getElementById('device-name');
 const btnConnect = document.getElementById('btn-connect');
 const btnWatchAdv = document.getElementById('btn-watch-adv');
@@ -30,6 +39,10 @@ const btnSaveBle = document.getElementById('btn-save-ble');
 const btnManual = document.getElementById('btn-manual');
 const btnLeScan = document.getElementById('btn-lescan');
 const btnCopyLogs = document.getElementById('btn-copy-logs');
+const btnGotoAnalytics = document.getElementById('btn-goto-analytics');
+const chkAutoSave = document.getElementById('chk-auto-save');
+const inputHeight = document.getElementById('input-height');
+const inputGoal = document.getElementById('input-goal');
 const logsEl = document.getElementById('ble-logs');
 const historyListEl = document.getElementById('history-list');
 const historyCountEl = document.getElementById('history-count');
@@ -43,6 +56,11 @@ let liveReading = null;
 let connectedDeviceName = null;
 let activeDevice = null;
 let currentPeriodDays = 30;
+let currentMetric = 'weightKg';
+let heightCm = Number(localStorage.getItem(HEIGHT_KEY)) || 188;
+let goalKg = Number(localStorage.getItem(GOAL_KEY)) || null;
+let lastAutoSavedWeight = null;
+let lastAutoSavedAt = 0;
 
 function appendLog(msg) {
   const time = new Date().toLocaleTimeString('pt-BR');
@@ -83,6 +101,7 @@ async function addRecord({
     id: `${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
     weightKg,
     impedanceOhm,
+    bmi: computeBmi(weightKg, heightCm),
     recordedAt: new Date().toISOString(),
     source,
     deviceName,
@@ -144,23 +163,45 @@ async function syncWithSupabase() {
   }
 }
 
+function refreshAnalytics() {
+  renderAnalytics({
+    records: loadRecords(),
+    days: currentPeriodDays,
+    metric: currentMetric,
+    goalKg,
+    heightCm,
+  });
+}
+
+function updateLiveBmi(weightKg) {
+  if (!bmiLiveChipEl) return;
+  const bmi = computeBmi(weightKg, heightCm);
+  bmiLiveChipEl.textContent = bmi != null ? `IMC ${bmi.toFixed(1)} · ${bmiCategory(bmi)}` : '';
+}
+
 function renderHistory() {
   const records = loadRecords();
   historyCountEl.textContent = String(records.length);
 
   if (!liveReading) {
-    weightEl.textContent =
-      records.length > 0 ? `${records[0].weightKg.toFixed(2)} kg` : '--.-- kg';
+    if (records.length > 0) {
+      weightEl.textContent = `${records[0].weightKg.toFixed(2)} kg`;
+      updateLiveBmi(records[0].weightKg);
+    } else {
+      weightEl.textContent = '--.-- kg';
+      bmiLiveChipEl.textContent = '';
+    }
   }
 
   if (records.length === 0) {
     historyListEl.innerHTML =
       '<p class="empty-msg">Nenhum peso registrado ainda.</p>';
+    refreshAnalytics();
     return;
   }
 
   historyListEl.innerHTML = '';
-  for (const r of records) {
+  for (const r of records.slice(0, 5)) {
     const item = document.createElement('div');
     item.className = 'history-item';
 
@@ -187,7 +228,7 @@ function renderHistory() {
     historyListEl.appendChild(item);
   }
 
-  renderAnalytics({ records, days: currentPeriodDays });
+  refreshAnalytics();
 }
 
 function handleReading(parsed, deviceName) {
@@ -196,11 +237,36 @@ function handleReading(parsed, deviceName) {
   connectedDeviceName = deviceName;
   labelEl.textContent = parsed.protocol;
   weightEl.textContent = `${parsed.weightKg.toFixed(2)} kg`;
+  updateLiveBmi(parsed.weightKg);
   deviceNameEl.textContent = `Balança: ${deviceName}`;
   btnSaveBle.hidden = false;
   btnSaveBle.textContent = parsed.isStabilized
     ? `Registrar ${parsed.weightKg.toFixed(2)} kg`
     : 'Registrar Peso';
+
+  if (livePillEl) {
+    livePillEl.textContent = parsed.isStabilized ? 'Estabilizado ✓' : 'Medindo...';
+    livePillEl.className = `live-pill ${parsed.isStabilized ? 'stabilized' : 'measuring'}`;
+  }
+
+  if (parsed.isStabilized && chkAutoSave?.checked) {
+    const now = Date.now();
+    const isDuplicate =
+      lastAutoSavedWeight === parsed.weightKg && now - lastAutoSavedAt < 15000;
+    if (!isDuplicate) {
+      lastAutoSavedWeight = parsed.weightKg;
+      lastAutoSavedAt = now;
+      if (navigator.vibrate) navigator.vibrate(40);
+      addRecord({
+        weightKg: parsed.weightKg,
+        impedanceOhm: parsed.impedanceOhm ?? null,
+        source: 'ble',
+        deviceName,
+        rawHex: parsed.rawHex,
+      });
+      appendLog(`Auto-registrado: ${parsed.weightKg.toFixed(2)} kg`);
+    }
+  }
 }
 
 function formatError(err) {
@@ -597,24 +663,27 @@ btnCopyLogs.addEventListener('click', async () => {
   }
 });
 
-document.querySelectorAll('.tab-btn').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    const target = btn.getAttribute('data-tab');
-    document.querySelectorAll('.tab-btn').forEach((b) => {
-      const active = b === btn;
-      b.classList.toggle('active', active);
-      b.setAttribute('aria-selected', String(active));
-    });
-    document.querySelectorAll('.tab-panel').forEach((panel) => {
-      const match = panel.id === `tab-${target}`;
-      panel.hidden = !match;
-      panel.classList.toggle('active', match);
-    });
-    if (target === 'analytics') {
-      renderAnalytics({ records: loadRecords(), days: currentPeriodDays });
-    }
+function switchTab(target) {
+  document.querySelectorAll('.tab-btn').forEach((b) => {
+    const active = b.getAttribute('data-tab') === target;
+    b.classList.toggle('active', active);
+    b.setAttribute('aria-selected', String(active));
   });
+  document.querySelectorAll('.tab-panel').forEach((panel) => {
+    const match = panel.id === `tab-${target}`;
+    panel.hidden = !match;
+    panel.classList.toggle('active', match);
+  });
+  if (target === 'analytics') {
+    refreshAnalytics();
+  }
+}
+
+document.querySelectorAll('.tab-btn').forEach((btn) => {
+  btn.addEventListener('click', () => switchTab(btn.getAttribute('data-tab')));
 });
+
+btnGotoAnalytics?.addEventListener('click', () => switchTab('analytics'));
 
 document.querySelectorAll('.period-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
@@ -622,9 +691,49 @@ document.querySelectorAll('.period-btn').forEach((btn) => {
     document
       .querySelectorAll('.period-btn')
       .forEach((b) => b.classList.toggle('active', b === btn));
-    renderAnalytics({ records: loadRecords(), days: currentPeriodDays });
+    refreshAnalytics();
   });
 });
+
+document.querySelectorAll('.metric-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    currentMetric = btn.getAttribute('data-metric');
+    document
+      .querySelectorAll('.metric-btn')
+      .forEach((b) => b.classList.toggle('active', b === btn));
+    refreshAnalytics();
+  });
+});
+
+if (chkAutoSave) {
+  chkAutoSave.checked = localStorage.getItem(AUTO_SAVE_KEY) === 'true';
+  chkAutoSave.addEventListener('change', () => {
+    localStorage.setItem(AUTO_SAVE_KEY, String(chkAutoSave.checked));
+  });
+}
+
+if (inputHeight) {
+  inputHeight.value = String(heightCm);
+  inputHeight.addEventListener('change', () => {
+    const v = Number(inputHeight.value);
+    if (v >= 100 && v <= 230) {
+      heightCm = v;
+      localStorage.setItem(HEIGHT_KEY, String(v));
+      renderHistory();
+    }
+  });
+}
+
+if (inputGoal) {
+  inputGoal.value = goalKg ? String(goalKg) : '';
+  inputGoal.addEventListener('change', () => {
+    const v = Number(inputGoal.value);
+    goalKg = v >= 30 && v <= 200 ? v : null;
+    if (goalKg) localStorage.setItem(GOAL_KEY, String(goalKg));
+    else localStorage.removeItem(GOAL_KEY);
+    refreshAnalytics();
+  });
+}
 
 renderHistory();
 syncWithSupabase();
