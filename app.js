@@ -1,4 +1,4 @@
-import { formatHex, parseScaleBytes } from './parser.js?v=7';
+import { formatHex, parseScaleBytes } from './parser.js?v=8';
 
 const STORAGE_KEY = 'okok_web_weight_records_v1';
 
@@ -126,10 +126,13 @@ function handleReading(parsed, deviceName) {
   if (!parsed) return;
   liveReading = parsed;
   connectedDeviceName = deviceName;
-  labelEl.textContent = `Leitura BLE (${parsed.protocol})`;
+  labelEl.textContent = parsed.protocol;
   weightEl.textContent = `${parsed.weightKg.toFixed(2)} kg`;
   deviceNameEl.textContent = `Balança: ${deviceName}`;
   btnSaveBle.hidden = false;
+  btnSaveBle.textContent = parsed.isStabilized
+    ? `Registrar ${parsed.weightKg.toFixed(2)} kg`
+    : 'Registrar Peso';
 }
 
 function formatError(err) {

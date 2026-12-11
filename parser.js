@@ -61,6 +61,23 @@ export function parseScaleBytes(bytes, charUuid = '') {
     if (standard) return standard;
   }
 
+  // Padrão OKOK / SL0382 (15 bytes começando com 0xC0)
+  // Ex: C0 1E 25 AD 17 70 0A 01 25 D0 3E 7D 40 E8 55
+  // Bytes [2..3] big-endian = peso * 100 (kg); byte [8] bit 0 = estabilizado (0x24 -> 0x25)
+  if (arr.length >= 15 && arr[0] === 0xc0) {
+    const raw = (arr[2] << 8) | arr[3];
+    const kg = raw / 100.0;
+    if (isPlausibleWeight(kg)) {
+      const stabilized = (arr[8] & 0x01) !== 0;
+      return {
+        weightKg: round2(kg),
+        isStabilized: stabilized,
+        protocol: stabilized ? 'OKOK SL0382 (Estabilizado)' : 'OKOK SL0382 (Medindo...)',
+        rawHex,
+      };
+    }
+  }
+
   // Padrão OKOK / Chipsea clássico (13+ bytes começando com 0x10, 0x11 ou 0x20)
   if (arr.length >= 13 && (arr[0] === 0x10 || arr[0] === 0x11 || arr[0] === 0x20)) {
     const raw = (arr[2] << 8) | arr[3];
