@@ -1,4 +1,4 @@
-import { formatHex, parseScaleBytes } from './parser.js?v=9';
+import { formatHex, parseScaleBytes } from './parser.js?v=10';
 
 const STORAGE_KEY = 'okok_web_weight_records_v1';
 const SAVED_SCALE_KEY = 'okok_saved_scale_v1';
@@ -352,6 +352,14 @@ function handleAdvertisementEvent(event, fallbackName) {
   } else if (event.manufacturerData) {
     parts.push(`MfrRaw=${describeField(event.manufacturerData)}`);
     if (event.manufacturerData instanceof ArrayBuffer || ArrayBuffer.isView(event.manufacturerData)) {
+      const arr = new Uint8Array(
+        event.manufacturerData.buffer || event.manufacturerData,
+        event.manufacturerData.byteOffset || 0,
+        event.manufacturerData.byteLength
+      );
+      if (arr.length >= 15 && arr[0] === 0xc0 && arr[2] === 0 && arr[3] === 0) {
+        labelEl.textContent = 'Balança pronta (0.00 kg) — pode subir!';
+      }
       const parsed = parseScaleBytes(event.manufacturerData);
       if (parsed) handleReading(parsed, name);
     }
@@ -396,8 +404,9 @@ function saveScaleInfo(device) {
   btnChangeScale.hidden = false;
 }
 
-async function startWatchingDevice(device) {
+async function startWatchingDevice(device, { forceRestart = false } = {}) {
   const name = device.name || 'Balança OKOK';
+  const key = device.id || name;
   saveScaleInfo(device);
 
   if (typeof device.watchAdvertisements !== 'function') {
@@ -405,8 +414,13 @@ async function startWatchingDevice(device) {
     return;
   }
 
-  if (!watchingDevices.has(device.id || name)) {
-    watchingDevices.add(device.id || name);
+  if (watchingDevices.has(key) && !forceRestart) {
+    statusEl.textContent = `Escutando: ${name}`;
+    return;
+  }
+
+  if (!watchingDevices.has(key)) {
+    watchingDevices.add(key);
     device.addEventListener('advertisementreceived', (ev) =>
       handleAdvertisementEvent(ev, name)
     );
@@ -414,7 +428,7 @@ async function startWatchingDevice(device) {
 
   await device.watchAdvertisements();
   statusEl.textContent = `Escutando: ${name}`;
-  appendLog(`Escutando balança (${device.id || name})! Pode subir na balança.`);
+  appendLog(`Escutando balança (${key})! Pode subir na balança.`);
 }
 
 async function tryReconnectSavedScale({ silent = false } = {}) {
