@@ -2,20 +2,13 @@ import { formatHex, parseScaleBytes } from './parser.js';
 
 const STORAGE_KEY = 'okok_web_weight_records_v1';
 
-// Serviços BLE comuns em balanças corporais (padrão SIG + OKOK / Chipsea / Xiaomi / Yunmai)
+// Serviços BLE comuns em balanças corporais (UUIDs 128-bit sem duplicatas para compatibilidade com Bluefy)
 const OPTIONAL_SERVICES = [
-  0x181d, // Weight Scale
-  0x181b, // Body Composition
-  0x180f, // Battery
-  0x180a, // Device Information
-  0xfff0,
-  0xffe0,
-  0xffb0,
+  '0000181d-0000-1000-8000-00805f9b34fb', // Weight Scale
+  '0000181b-0000-1000-8000-00805f9b34fb', // Body Composition
   '0000fff0-0000-1000-8000-00805f9b34fb',
   '0000ffe0-0000-1000-8000-00805f9b34fb',
   '0000ffb0-0000-1000-8000-00805f9b34fb',
-  '0000181d-0000-1000-8000-00805f9b34fb',
-  '0000181b-0000-1000-8000-00805f9b34fb',
 ];
 
 const statusEl = document.getElementById('ble-status');
@@ -138,6 +131,18 @@ function handleReading(parsed, deviceName) {
   btnSaveBle.hidden = false;
 }
 
+function formatError(err) {
+  if (!err) return 'Erro desconhecido (vazio)';
+  if (typeof err === 'string') return err;
+  if (err.message) return err.message;
+  if (err.name) return err.name;
+  try {
+    return JSON.stringify(err);
+  } catch {
+    return String(err);
+  }
+}
+
 async function connectScale() {
   if (!navigator.bluetooth) {
     appendLog('Web Bluetooth indisponível. No iPhone, abra este site pelo app Bluefy.');
@@ -145,31 +150,43 @@ async function connectScale() {
     return;
   }
 
+  let step = 'requestDevice';
   try {
     statusEl.textContent = 'Buscando...';
-    const device = await navigator.bluetooth.requestDevice({
-      acceptAllDevices: true,
-      optionalServices: OPTIONAL_SERVICES,
-    });
+    let device;
+    try {
+      device = await navigator.bluetooth.requestDevice({
+        acceptAllDevices: true,
+        optionalServices: OPTIONAL_SERVICES,
+      });
+    } catch (firstErr) {
+      appendLog(`Tentativa com optionalServices falhou (${formatError(firstErr)}), tentando modo simples...`);
+      device = await navigator.bluetooth.requestDevice({
+        acceptAllDevices: true,
+      });
+    }
 
     activeDevice = device;
     const name = device.name || 'Dispositivo BLE';
     connectedDeviceName = name;
-    appendLog(`Selecionado: ${name} (${device.id})`);
+    appendLog(`Selecionado: ${name} (${device.id || 'sem id'})`);
 
     device.addEventListener('gattserverdisconnected', () => {
       statusEl.textContent = 'Desconectado';
       appendLog(`Desconectado de ${name}`);
     });
 
+    step = 'gatt.connect';
     statusEl.textContent = 'Conectando...';
     const server = await device.gatt.connect();
     statusEl.textContent = `Conectado: ${name}`;
     appendLog(`GATT conectado em ${name}`);
 
+    step = 'getPrimaryServices';
     const services = await server.getPrimaryServices();
     appendLog(`Serviços encontrados: ${services.map((s) => s.uuid).join(', ')}`);
 
+    step = 'characteristics';
     for (const service of services) {
       const chars = await service.getCharacteristics();
       for (const char of chars) {
@@ -200,14 +217,14 @@ async function connectScale() {
               handleReading(parsed, name);
             }
           } catch (readErr) {
-            appendLog(`Falha ao ler ${char.uuid}: ${readErr.message}`);
+            appendLog(`Falha ao ler ${char.uuid}: ${formatError(readErr)}`);
           }
         }
       }
     }
   } catch (err) {
     statusEl.textContent = 'Desconectado';
-    appendLog(`Erro: ${err.message}`);
+    appendLog(`Erro [${step}]: ${formatError(err)}`);
   }
 }
 
