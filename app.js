@@ -1,4 +1,4 @@
-import { formatHex, parseScaleBytes } from './parser.js?v=3';
+import { formatHex, parseScaleBytes } from './parser.js?v=4';
 
 const STORAGE_KEY = 'okok_web_weight_records_v1';
 
@@ -170,6 +170,38 @@ async function connectScale() {
     const name = device.name || 'Dispositivo BLE';
     connectedDeviceName = name;
     appendLog(`Selecionado: ${name} (${device.id || 'sem id'})`);
+    appendLog(
+      `Suporte Bluefy: watchAdv=${typeof device.watchAdvertisements === 'function'}, requestLEScan=${typeof navigator.bluetooth.requestLEScan === 'function'}`
+    );
+
+    if (typeof device.watchAdvertisements === 'function') {
+      try {
+        device.addEventListener('advertisementreceived', (event) => {
+          const parts = [];
+          if (event.manufacturerData) {
+            for (const [id, dv] of event.manufacturerData.entries()) {
+              const hex = formatHex(dv);
+              parts.push(`Mfr 0x${id.toString(16)}: ${hex}`);
+              const parsed = parseScaleBytes(dv);
+              if (parsed) handleReading(parsed, name);
+            }
+          }
+          if (event.serviceData) {
+            for (const [uuid, dv] of event.serviceData.entries()) {
+              const hex = formatHex(dv);
+              parts.push(`Svc ${uuid}: ${hex}`);
+              const parsed = parseScaleBytes(dv, uuid);
+              if (parsed) handleReading(parsed, name);
+            }
+          }
+          appendLog(`Adv [${name}]: ${parts.length ? parts.join(' | ') : 'sem payload'}`);
+        });
+        await device.watchAdvertisements();
+        appendLog('Escutando advertisements do dispositivo...');
+      } catch (advErr) {
+        appendLog(`watchAdvertisements falhou: ${formatError(advErr)}`);
+      }
+    }
 
     device.addEventListener('gattserverdisconnected', () => {
       statusEl.textContent = 'Desconectado';
