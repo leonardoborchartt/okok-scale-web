@@ -63,14 +63,16 @@ export function parseScaleBytes(bytes, charUuid = '') {
 
   // Padrão OKOK / SL0382 (15 bytes começando com 0xC0)
   // Ex: C0 1E 25 AD 17 70 0A 01 25 D0 3E 7D 40 E8 55
-  // Bytes [2..3] big-endian = peso * 100 (kg); byte [8] bit 0 = estabilizado (0x24 -> 0x25)
+  // Bytes [2..3] big-endian = peso * 100 (kg); [4..5] = impedância; byte [8] bit 0 = estabilizado
   if (arr.length >= 15 && arr[0] === 0xc0) {
     const raw = (arr[2] << 8) | arr[3];
     const kg = raw / 100.0;
     if (isPlausibleWeight(kg)) {
+      const impedanceRaw = (arr[4] << 8) | arr[5];
       const stabilized = (arr[8] & 0x01) !== 0;
       return {
         weightKg: round2(kg),
+        impedanceOhm: impedanceRaw > 0 ? impedanceRaw : null,
         isStabilized: stabilized,
         protocol: stabilized ? 'OKOK SL0382 (Estabilizado)' : 'OKOK SL0382 (Medindo...)',
         rawHex,

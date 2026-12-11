@@ -4,12 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>OKOK Scale (Web Bluetooth)</title>
-  <link rel="stylesheet" href="styles.css?v=10" />
+  <link rel="stylesheet" href="styles.css?v=11" />
 </head>
 <body>
   <header class="topbar">
-    <h1>OKOK Scale <small style="font-size:0.7rem;color:#60706e">v10</small></h1>
-    <span id="ble-status" class="badge">Desconectado</span>
+    <h1>OKOK Scale <small style="font-size:0.7rem;color:#60706e">v11</small></h1>
+    <div style="display:flex;gap:6px;align-items:center;">
+      <span id="cloud-status" class="badge" style="background:#e3f2fd;color:#1565c0">Nuvem: ...</span>
+      <span id="ble-status" class="badge">Desconectado</span>
+    </div>
   </header>
 
   <main class="container">
@@ -85,6 +88,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="app.js?v=10"></script>
+  <script type="module" src="app.js?v=11"></script>
 </body>
 </html>

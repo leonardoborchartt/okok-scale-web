@@ -1,4 +1,9 @@
-import { formatHex, parseScaleBytes } from './parser.js?v=10';
+import { formatHex, parseScaleBytes } from './parser.js?v=11';
+import {
+  deleteCloudRecord,
+  fetchCloudRecords,
+  upsertCloudRecord,
+} from './supabase_sync.js?v=11';
 
 const STORAGE_KEY = 'okok_web_weight_records_v1';
 const SAVED_SCALE_KEY = 'okok_saved_scale_v1';
@@ -13,6 +18,7 @@ const OPTIONAL_SERVICES = [
 ];
 
 const statusEl = document.getElementById('ble-status');
+const cloudStatusEl = document.getElementById('cloud-status');
 const labelEl = document.getElementById('reading-label');
 const weightEl = document.getElementById('weight-display');
 const deviceNameEl = document.getElementById('device-name');
@@ -57,27 +63,83 @@ function saveRecords(records) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
 }
 
-function addRecord({ weightKg, source, deviceName = null, rawHex = null }) {
-  const records = loadRecords();
-  records.unshift({
+function setCloudStatus(text, ok = true) {
+  if (!cloudStatusEl) return;
+  cloudStatusEl.textContent = text;
+  cloudStatusEl.style.background = ok ? '#e8f5e9' : '#ffebee';
+  cloudStatusEl.style.color = ok ? '#2e7d32' : '#c62828';
+}
+
+async function addRecord({
+  weightKg,
+  impedanceOhm = null,
+  source,
+  deviceName = null,
+  rawHex = null,
+}) {
+  const newRecord = {
     id: `${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
     weightKg,
+    impedanceOhm,
     recordedAt: new Date().toISOString(),
     source,
     deviceName,
     rawHex,
-  });
+    synced: false,
+  };
+
+  const records = loadRecords();
+  records.unshift(newRecord);
   saveRecords(records);
   renderHistory();
+
   if (!liveReading) {
     weightEl.textContent = `${weightKg.toFixed(2)} kg`;
   }
+
+  try {
+    setCloudStatus('Nuvem: Salvando...');
+    await upsertCloudRecord(newRecord);
+    newRecord.synced = true;
+    saveRecords(loadRecords().map((r) => (r.id === newRecord.id ? newRecord : r)));
+    setCloudStatus('Nuvem: OK');
+  } catch (err) {
+    setCloudStatus('Nuvem: Offline', false);
+    appendLog(`Falha ao sincronizar com Supabase: ${formatError(err)}`);
+  }
 }
 
-function deleteRecord(id) {
+async function deleteRecord(id) {
   const records = loadRecords().filter((r) => r.id !== id);
   saveRecords(records);
   renderHistory();
+
+  try {
+    await deleteCloudRecord(id);
+    setCloudStatus('Nuvem: OK');
+  } catch (err) {
+    setCloudStatus('Nuvem: Erro', false);
+    appendLog(`Falha ao excluir no Supabase: ${formatError(err)}`);
+  }
+}
+
+async function syncWithSupabase() {
+  try {
+    setCloudStatus('Nuvem: Sync...');
+    const local = loadRecords();
+    for (const r of local) {
+      if (!r.synced) {
+        await upsertCloudRecord(r);
+      }
+    }
+    const cloud = await fetchCloudRecords(100);
+    saveRecords(cloud);
+    renderHistory();
+    setCloudStatus('Nuvem: OK');
+  } catch (err) {
+    setCloudStatus('Nuvem: Offline', false);
+    appendLog(`Erro ao sincronizar Supabase: ${formatError(err)}`);
+  }
 }
 
 function renderHistory() {
@@ -497,11 +559,12 @@ btnSaveBle.addEventListener('click', () => {
   if (!liveReading) return;
   addRecord({
     weightKg: liveReading.weightKg,
+    impedanceOhm: liveReading.impedanceOhm ?? null,
     source: 'ble',
     deviceName: connectedDeviceName,
     rawHex: liveReading.rawHex,
   });
-  appendLog(`Peso ${liveReading.weightKg.toFixed(2)} kg salvo no histórico.`);
+  appendLog(`Peso ${liveReading.weightKg.toFixed(2)} kg salvo localmente e na nuvem.`);
 });
 
 btnManual.addEventListener('click', () => {
@@ -531,3 +594,4 @@ btnCopyLogs.addEventListener('click', async () => {
 });
 
 renderHistory();
+syncWithSupabase();
