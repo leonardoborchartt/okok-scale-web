@@ -1,4 +1,4 @@
-import { formatHex, parseScaleBytes } from './parser.js?v=5';
+import { formatHex, parseScaleBytes } from './parser.js?v=6';
 
 const STORAGE_KEY = 'okok_web_weight_records_v1';
 
@@ -312,6 +312,28 @@ if (navigator.bluetooth?.requestLEScan) {
   btnLeScan.hidden = false;
 }
 
+function describeField(val) {
+  if (val === null || val === undefined) return 'null';
+  if (val instanceof Map) {
+    const out = [];
+    for (const [k, v] of val.entries()) {
+      out.push(`${k}=>${formatHex(v)}`);
+    }
+    return `Map(${out.join(',')})`;
+  }
+  if (val instanceof ArrayBuffer || ArrayBuffer.isView(val)) {
+    return `Bytes(${formatHex(val)})`;
+  }
+  if (typeof val === 'object') {
+    try {
+      return `Obj(${JSON.stringify(val)})`;
+    } catch {
+      return `Obj(${Object.keys(val).join(',')})`;
+    }
+  }
+  return String(val);
+}
+
 function handleAdvertisementEvent(event, fallbackName) {
   const name = event.device?.name || event.name || fallbackName || 'BLE';
   const parts = [];
@@ -322,7 +344,10 @@ function handleAdvertisementEvent(event, fallbackName) {
       const parsed = parseScaleBytes(dv);
       if (parsed) handleReading(parsed, name);
     }
+  } else if (event.manufacturerData) {
+    parts.push(`MfrRaw=${describeField(event.manufacturerData)}`);
   }
+
   if (event.serviceData && typeof event.serviceData.entries === 'function') {
     for (const [uuid, dv] of event.serviceData.entries()) {
       const hex = formatHex(dv);
@@ -330,9 +355,12 @@ function handleAdvertisementEvent(event, fallbackName) {
       const parsed = parseScaleBytes(dv, uuid);
       if (parsed) handleReading(parsed, name);
     }
+  } else if (event.serviceData) {
+    parts.push(`SvcRaw=${describeField(event.serviceData)}`);
   }
-  const extra = `rssi=${event.rssi ?? '?'} keys=[${Object.keys(event || {}).join(',')}]`;
-  appendLog(`Adv [${name}] (${extra}): ${parts.length ? parts.join(' | ') : 'sem payload'}`);
+
+  const uuids = Array.isArray(event.uuids) && event.uuids.length ? ` uuids=${event.uuids.join(',')}` : '';
+  appendLog(`Adv [${name}] (rssi=${event.rssi ?? '?'}${uuids}): ${parts.length ? parts.join(' | ') : 'sem payload'}`);
 }
 
 async function watchScaleAdvertisementsOnly() {
