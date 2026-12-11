@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>OKOK Scale (Web Bluetooth)</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <h1>OKOK Scale</h1>
+    <span id="ble-status" class="badge">Desconectado</span>
+  </header>
+
+  <main class="container">
+    <section class="card hero-card">
+      <p id="reading-label" class="muted">Último peso registrado</p>
+      <div id="weight-display" class="weight-value">--.-- kg</div>
+      <p id="device-name" class="device-sub"></p>
+
+      <div class="actions">
+        <button id="btn-connect" class="btn btn-primary">
+          Conectar Balança (BLE)
+        </button>
+        <button id="btn-save-ble" class="btn btn-success" hidden>
+          Registrar Peso
+        </button>
+        <button id="btn-manual" class="btn btn-secondary">
+          + Manual
+        </button>
+      </div>
+
+      <button id="btn-lescan" class="btn-link" hidden>
+        Tentar Scan Passivo (Advertisement)
+      </button>
+    </section>
+
+    <section class="card">
+      <div class="section-header">
+        <h2>Histórico (<span id="history-count">0</span>)</h2>
+      </div>
+      <div id="history-list" class="history-list">
+        <p class="empty-msg">Nenhum peso registrado ainda.</p>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="section-header">
+        <h2>Inspetor BLE (Hex)</h2>
+        <button id="btn-copy-logs" class="btn-small">Copiar Logs</button>
+      </div>
+      <p class="hint">
+        Suba na balança após conectar. Se o peso não aparecer acima, copie os bytes abaixo e me envie para ajustarmos o parser exato da sua balança.
+      </p>
+      <pre id="ble-logs" class="log-box">Aguardando conexão Bluetooth...</pre>
+    </section>
+  </main>
+
+  <dialog id="manual-dialog" class="dialog">
+    <form method="dialog" id="manual-form">
+      <h3>Registrar Peso Manualmente</h3>
+      <label for="manual-input">Peso (kg)</label>
+      <input
+        id="manual-input"
+        type="number"
+        step="0.01"
+        min="10"
+        max="250"
+        placeholder="Ex: 72.50"
+        required
+      />
+      <div class="dialog-actions">
+        <button type="button" id="btn-cancel-manual" class="btn btn-secondary">Cancelar</button>
+        <button type="submit" class="btn btn-primary">Salvar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
