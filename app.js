@@ -1,4 +1,4 @@
-import { formatHex, parseScaleBytes } from './parser.js';
+import { formatHex, parseScaleBytes } from './parser.js?v=3';
 
 const STORAGE_KEY = 'okok_web_weight_records_v1';
 
