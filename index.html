@@ -4,13 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#00897b" />
-  <link rel="manifest" href="manifest.json?v=14" />
+  <link rel="manifest" href="manifest.json?v=15" />
   <title>OKOK Scale</title>
-  <link rel="stylesheet" href="styles.css?v=14" />
+  <link rel="stylesheet" href="styles.css?v=15" />
 </head>
 <body>
   <header class="topbar">
-    <h1>OKOK Scale <small class="ver-tag">v14</small></h1>
+    <h1>OKOK Scale <small class="ver-tag">v15</small></h1>
     <div class="top-badges">
       <span id="cloud-status" class="badge badge-cloud">Nuvem: ...</span>
       <span id="ble-status" class="badge">Desconectado</span>
@@ -68,6 +68,41 @@
           Tentar Scan Passivo (Advertisement)
         </button>
       </section>
+
+      <details id="tape-details" class="card diag-details">
+        <summary class="diag-summary">
+          <span>Medidas com fita (Opcional · US Navy)</span>
+          <span id="tape-badge" class="badge">Opcional</span>
+        </summary>
+        <p class="hint" style="margin-top:10px;">
+          Preencha apenas quando quiser calcular % de gordura pela fita (os campos limpam após salvar).
+        </p>
+        <div class="tape-grid">
+          <label class="tape-field">
+            <span>Sexo</span>
+            <select id="select-sex">
+              <option value="M">Masculino</option>
+              <option value="F">Feminino</option>
+            </select>
+          </label>
+          <label class="tape-field">
+            <span>Cintura / Umbigo (cm)</span>
+            <input id="input-waist" type="number" step="0.1" min="40" max="200" placeholder="Ex: 92.5" />
+          </label>
+          <label class="tape-field">
+            <span>Pescoço (cm)</span>
+            <input id="input-neck" type="number" step="0.1" min="20" max="70" placeholder="Ex: 39.0" />
+          </label>
+          <label class="tape-field" id="hip-field">
+            <span>Quadril (cm)</span>
+            <input id="input-hip" type="number" step="0.1" min="50" max="200" placeholder="Opcional (H)" />
+          </label>
+        </div>
+        <div class="tape-footer">
+          <span id="navy-preview" class="navy-preview">Informe cintura e pescoço para prévia.</span>
+          <button id="btn-clear-tape" type="button" class="btn-small">Limpar</button>
+        </div>
+      </details>
 
       <section class="card">
         <div class="section-header">
@@ -205,6 +240,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="app.js?v=14"></script>
+  <script type="module" src="app.js?v=15"></script>
 </body>
 </html>

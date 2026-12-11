@@ -6,6 +6,43 @@ export function computeBmi(weightKg, heightCm = 188) {
   return Math.round((weightKg / (h * h)) * 10) / 10;
 }
 
+/**
+ * Fórmula da Marinha dos EUA (US Navy Body Fat %) em centímetros.
+ * Homens: cintura + pescoço + altura
+ * Mulheres: cintura + quadril + pescoço + altura
+ */
+export function computeUsNavyBodyFat({
+  sex = 'M',
+  heightCm = 188,
+  waistCm,
+  neckCm,
+  hipCm = null,
+}) {
+  if (!heightCm || !waistCm || !neckCm) return null;
+
+  let bf;
+  if (sex === 'F') {
+    if (!hipCm || waistCm + hipCm <= neckCm) return null;
+    bf =
+      495 /
+        (1.29579 -
+          0.35004 * Math.log10(waistCm + hipCm - neckCm) +
+          0.221 * Math.log10(heightCm)) -
+      450;
+  } else {
+    if (waistCm <= neckCm) return null;
+    bf =
+      495 /
+        (1.0324 -
+          0.19077 * Math.log10(waistCm - neckCm) +
+          0.15456 * Math.log10(heightCm)) -
+      450;
+  }
+
+  if (!Number.isFinite(bf) || bf < 2 || bf > 65) return null;
+  return Math.round(bf * 10) / 10;
+}
+
 export function bmiCategory(bmi) {
   if (bmi == null) return '';
   if (bmi < 18.5) return 'Abaixo do peso';
@@ -40,7 +77,8 @@ const METRIC_META = {
 function getMetricValue(record, metric, heightCm) {
   if (metric === 'weightKg') return Number(record.weightKg);
   if (metric === 'bmi') return record.bmi ?? computeBmi(record.weightKg, heightCm);
-  if (metric === 'bodyFatPct') return record.bodyFatPct ?? null;
+  if (metric === 'bodyFatPct')
+    return record.bodyFatPct ?? record.navyBodyFatPct ?? null;
   return null;
 }
 
@@ -131,8 +169,16 @@ function renderBodyComp(gridEl, records, heightCm) {
   );
   const latest = sorted[0];
   const latestWithComp = sorted.find((r) => r.bodyFatPct != null) || latest;
+  const latestWithTape =
+    sorted.find((r) => r.navyBodyFatPct != null || r.waistCm != null) || null;
 
   const bmi = latest ? latest.bmi ?? computeBmi(latest.weightKg, heightCm) : null;
+  const fatVal = latest?.bodyFatPct ?? latest?.navyBodyFatPct ?? latestWithComp?.bodyFatPct;
+  const whtr =
+    latestWithTape?.waistCm && heightCm
+      ? (latestWithTape.waistCm / heightCm).toFixed(2)
+      : null;
+
   const items = [
     {
       label: 'IMC Atual',
@@ -140,19 +186,25 @@ function renderBodyComp(gridEl, records, heightCm) {
     },
     {
       label: 'Gordura %',
-      val: latestWithComp?.bodyFatPct != null ? `${latestWithComp.bodyFatPct.toFixed(1)}%` : '--',
+      val: fatVal != null ? `${fatVal.toFixed(1)}%` : '--',
+    },
+    {
+      label: 'Gordura (US Navy)',
+      val:
+        latestWithTape?.navyBodyFatPct != null
+          ? `${latestWithTape.navyBodyFatPct.toFixed(1)}%`
+          : '--',
+    },
+    {
+      label: 'Cintura / Altura',
+      val:
+        latestWithTape?.waistCm != null
+          ? `${latestWithTape.waistCm.toFixed(1)} cm (${whtr})`
+          : '--',
     },
     {
       label: 'Músculo %',
       val: latestWithComp?.musclePct != null ? `${latestWithComp.musclePct.toFixed(1)}%` : '--',
-    },
-    {
-      label: 'Gord. Visceral',
-      val: latestWithComp?.visceralFat != null ? `${latestWithComp.visceralFat.toFixed(1)}` : '--',
-    },
-    {
-      label: 'Metabolismo',
-      val: latestWithComp?.bmrKcal != null ? `${Math.round(latestWithComp.bmrKcal)} kcal` : '--',
     },
     {
       label: 'Idade Metab.',
@@ -321,6 +373,7 @@ function renderAnalysisTable(tbody, descRecords, heightCm) {
     const prev = i + 1 < descRecords.length ? descRecords[i + 1] : null;
     const delta = prev ? r.weightKg - prev.weightKg : null;
     const bmi = r.bmi ?? computeBmi(r.weightKg, heightCm);
+    const fat = r.bodyFatPct ?? r.navyBodyFatPct;
 
     const dt = new Date(r.recordedAt).toLocaleString('pt-BR', {
       day: '2-digit',
@@ -336,7 +389,7 @@ function renderAnalysisTable(tbody, descRecords, heightCm) {
       <td><strong>${r.weightKg.toFixed(2)} kg</strong></td>
       <td class="${deltaClass(delta)}">${formatDelta(delta, 'kg')}</td>
       <td>${bmi != null ? bmi.toFixed(1) : '--'}</td>
-      <td>${r.bodyFatPct != null ? `${r.bodyFatPct.toFixed(1)}%` : '--'}</td>
+      <td>${fat != null ? `${fat.toFixed(1)}%` : '--'}</td>
     `;
     tbody.appendChild(tr);
   }

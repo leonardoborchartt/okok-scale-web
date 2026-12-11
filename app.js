@@ -1,20 +1,22 @@
-import { formatHex, parseScaleBytes } from './parser.js?v=14';
+import { formatHex, parseScaleBytes } from './parser.js?v=15';
 import {
   deleteCloudRecord,
   fetchCloudRecords,
   upsertCloudRecord,
-} from './supabase_sync.js?v=14';
+} from './supabase_sync.js?v=15';
 import {
   bmiCategory,
   computeBmi,
+  computeUsNavyBodyFat,
   renderAnalytics,
-} from './analytics.js?v=14';
+} from './analytics.js?v=15';
 
 const STORAGE_KEY = 'okok_web_weight_records_v1';
 const SAVED_SCALE_KEY = 'okok_saved_scale_v1';
 const AUTO_SAVE_KEY = 'okok_auto_save_v1';
 const HEIGHT_KEY = 'okok_height_cm_v1';
 const GOAL_KEY = 'okok_goal_kg_v1';
+const SEX_KEY = 'okok_sex_v1';
 
 // Serviços BLE comuns em balanças corporais (UUIDs 128-bit sem duplicatas para compatibilidade com Bluefy)
 const OPTIONAL_SERVICES = [
@@ -43,6 +45,13 @@ const btnGotoAnalytics = document.getElementById('btn-goto-analytics');
 const chkAutoSave = document.getElementById('chk-auto-save');
 const inputHeight = document.getElementById('input-height');
 const inputGoal = document.getElementById('input-goal');
+const selectSex = document.getElementById('select-sex');
+const inputWaist = document.getElementById('input-waist');
+const inputNeck = document.getElementById('input-neck');
+const inputHip = document.getElementById('input-hip');
+const navyPreviewEl = document.getElementById('navy-preview');
+const tapeBadgeEl = document.getElementById('tape-badge');
+const btnClearTape = document.getElementById('btn-clear-tape');
 const logsEl = document.getElementById('ble-logs');
 const historyListEl = document.getElementById('history-list');
 const historyCountEl = document.getElementById('history-count');
@@ -59,6 +68,7 @@ let currentPeriodDays = 30;
 let currentMetric = 'weightKg';
 let heightCm = Number(localStorage.getItem(HEIGHT_KEY)) || 188;
 let goalKg = Number(localStorage.getItem(GOAL_KEY)) || null;
+let userSex = localStorage.getItem(SEX_KEY) || 'M';
 let lastAutoSavedWeight = null;
 let lastAutoSavedAt = 0;
 
@@ -90,6 +100,49 @@ function setCloudStatus(text, ok = true) {
   cloudStatusEl.style.color = ok ? '#2e7d32' : '#c62828';
 }
 
+function readTapeInputs() {
+  const waist = parseFloat(String(inputWaist?.value || '').replace(',', '.'));
+  const neck = parseFloat(String(inputNeck?.value || '').replace(',', '.'));
+  const hip = parseFloat(String(inputHip?.value || '').replace(',', '.'));
+
+  const waistCm = Number.isFinite(waist) && waist >= 40 ? waist : null;
+  const neckCm = Number.isFinite(neck) && neck >= 20 ? neck : null;
+  const hipCm = Number.isFinite(hip) && hip >= 50 ? hip : null;
+
+  const navyBodyFatPct = computeUsNavyBodyFat({
+    sex: userSex,
+    heightCm,
+    waistCm,
+    neckCm,
+    hipCm,
+  });
+
+  return { waistCm, neckCm, hipCm, navyBodyFatPct };
+}
+
+function updateNavyPreview() {
+  if (!navyPreviewEl) return;
+  const { waistCm, navyBodyFatPct } = readTapeInputs();
+  if (navyBodyFatPct != null) {
+    const whtr = waistCm && heightCm ? ` · RCA ${(waistCm / heightCm).toFixed(2)}` : '';
+    navyPreviewEl.textContent = `Gordura US Navy: ${navyBodyFatPct.toFixed(1)}%${whtr}`;
+    if (tapeBadgeEl) tapeBadgeEl.textContent = `${navyBodyFatPct.toFixed(1)}%`;
+  } else {
+    navyPreviewEl.textContent =
+      userSex === 'F'
+        ? 'Informe cintura, pescoço e quadril para prévia.'
+        : 'Informe cintura e pescoço para prévia.';
+    if (tapeBadgeEl) tapeBadgeEl.textContent = 'Opcional';
+  }
+}
+
+function clearTapeInputs() {
+  if (inputWaist) inputWaist.value = '';
+  if (inputNeck) inputNeck.value = '';
+  if (inputHip) inputHip.value = '';
+  updateNavyPreview();
+}
+
 async function addRecord({
   weightKg,
   impedanceOhm = null,
@@ -97,17 +150,26 @@ async function addRecord({
   deviceName = null,
   rawHex = null,
 }) {
+  const tape = readTapeInputs();
   const newRecord = {
     id: `${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
     weightKg,
     impedanceOhm,
     bmi: computeBmi(weightKg, heightCm),
+    waistCm: tape.waistCm,
+    neckCm: tape.neckCm,
+    hipCm: tape.hipCm,
+    navyBodyFatPct: tape.navyBodyFatPct,
     recordedAt: new Date().toISOString(),
     source,
     deviceName,
     rawHex,
     synced: false,
   };
+
+  if (tape.waistCm != null || tape.neckCm != null || tape.hipCm != null) {
+    clearTapeInputs();
+  }
 
   const records = loadRecords();
   records.unshift(newRecord);
@@ -734,6 +796,21 @@ if (inputGoal) {
     refreshAnalytics();
   });
 }
+
+if (selectSex) {
+  selectSex.value = userSex;
+  selectSex.addEventListener('change', () => {
+    userSex = selectSex.value === 'F' ? 'F' : 'M';
+    localStorage.setItem(SEX_KEY, userSex);
+    updateNavyPreview();
+  });
+}
+
+[inputWaist, inputNeck, inputHip].forEach((el) => {
+  el?.addEventListener('input', updateNavyPreview);
+});
+btnClearTape?.addEventListener('click', clearTapeInputs);
+updateNavyPreview();
 
 renderHistory();
 syncWithSupabase();
