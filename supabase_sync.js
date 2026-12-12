@@ -28,6 +28,7 @@ export async function fetchCloudRecords(limit = 500) {
     'neck_cm',
     'hip_cm',
     'navy_body_fat_pct',
+    'context_tag',
     'source',
     'device_name',
     'raw_hex',
@@ -56,6 +57,7 @@ export async function fetchCloudRecords(limit = 500) {
     hipCm: row.hip_cm != null ? Number(row.hip_cm) : null,
     navyBodyFatPct:
       row.navy_body_fat_pct != null ? Number(row.navy_body_fat_pct) : null,
+    contextTag: row.context_tag || null,
     source: row.source || 'ble',
     deviceName: row.device_name || null,
     rawHex: row.raw_hex || null,
@@ -74,6 +76,7 @@ export async function upsertCloudRecord(record) {
     neck_cm: record.neckCm ?? null,
     hip_cm: record.hipCm ?? null,
     navy_body_fat_pct: record.navyBodyFatPct ?? null,
+    context_tag: record.contextTag ?? null,
     source: record.source || 'ble',
     device_name: record.deviceName ?? null,
     raw_hex: record.rawHex ?? null,

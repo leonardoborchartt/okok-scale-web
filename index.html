@@ -4,13 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#00897b" />
-  <link rel="manifest" href="manifest.json?v=15" />
+  <link rel="manifest" href="manifest.json?v=16" />
   <title>OKOK Scale</title>
-  <link rel="stylesheet" href="styles.css?v=15" />
+  <link rel="stylesheet" href="styles.css?v=16" />
 </head>
 <body>
   <header class="topbar">
-    <h1>OKOK Scale <small class="ver-tag">v15</small></h1>
+    <h1>OKOK Scale <small class="ver-tag">v16</small></h1>
     <div class="top-badges">
       <span id="cloud-status" class="badge badge-cloud">Nuvem: ...</span>
       <span id="ble-status" class="badge">Desconectado</span>
@@ -37,6 +37,13 @@
         <div id="weight-display" class="weight-value">--.-- kg</div>
         <p id="bmi-live-chip" class="bmi-chip"></p>
         <p id="device-name" class="device-sub"></p>
+
+        <div class="tag-picker" role="group" aria-label="Contexto da pesagem">
+          <button type="button" class="tag-chip" data-tag="jejum">Jejum</button>
+          <button type="button" class="tag-chip" data-tag="pos_treino">Pós-treino</button>
+          <button type="button" class="tag-chip" data-tag="noite">Noite</button>
+          <button type="button" class="tag-chip" data-tag="dia_livre">Dia livre</button>
+        </div>
 
         <div class="actions">
           <button id="btn-watch-adv" class="btn btn-primary">
@@ -128,6 +135,19 @@
 
     <!-- ABA 2: ANÁLISE & GRÁFICO -->
     <div id="tab-analytics" class="tab-panel" hidden>
+      <section class="card goal-card">
+        <div class="section-header">
+          <h2>Meta &amp; Previsão</h2>
+          <label class="goal-box">
+            <span>Meta (kg):</span>
+            <input id="input-goal" type="number" step="0.5" min="30" max="200" placeholder="88" />
+          </label>
+        </div>
+        <div id="goal-content" class="goal-content">
+          <p class="empty-msg">Defina uma meta em kg acima para acompanhar seu progresso e previsão.</p>
+        </div>
+      </section>
+
       <section class="card">
         <div class="section-header">
           <h2>Evolução</h2>
@@ -144,10 +164,12 @@
             <button class="metric-btn" data-metric="bmi">IMC</button>
             <button class="metric-btn" data-metric="bodyFatPct">Gordura %</button>
           </div>
-          <label class="goal-box">
-            <span>Meta (kg):</span>
-            <input id="input-goal" type="number" step="0.5" min="30" max="200" placeholder="88" />
-          </label>
+          <div class="tag-filter-row" role="group" aria-label="Filtrar por contexto">
+            <button type="button" class="tag-filter-btn active" data-filter-tag="all">Todas</button>
+            <button type="button" class="tag-filter-btn" data-filter-tag="jejum">Só Jejum</button>
+            <button type="button" class="tag-filter-btn" data-filter-tag="pos_treino">Pós-treino</button>
+            <button type="button" class="tag-filter-btn" data-filter-tag="noite">Noite</button>
+          </div>
         </div>
 
         <div class="stats-grid">
@@ -240,6 +262,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="app.js?v=15"></script>
+  <script type="module" src="app.js?v=16"></script>
 </body>
 </html>

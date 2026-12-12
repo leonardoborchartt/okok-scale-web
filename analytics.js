@@ -62,10 +62,26 @@ function deltaClass(delta) {
   return delta < 0 ? 'delta-down' : 'delta-up';
 }
 
+export const TAG_LABELS = {
+  jejum: 'Jejum',
+  pos_treino: 'Pós-treino',
+  noite: 'Noite',
+  dia_livre: 'Dia livre',
+};
+
+export function formatTagLabel(tag) {
+  return tag && TAG_LABELS[tag] ? TAG_LABELS[tag] : '';
+}
+
 export function filterByDays(records, days) {
   if (!days || days <= 0) return [...records];
   const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
   return records.filter((r) => Date.parse(r.recordedAt) >= cutoff);
+}
+
+export function filterByTag(records, tag) {
+  if (!tag || tag === 'all') return [...records];
+  return records.filter((r) => r.contextTag === tag);
 }
 
 const METRIC_META = {
@@ -88,6 +104,7 @@ export function renderAnalytics({
   metric = 'weightKg',
   goalKg = null,
   heightCm = 188,
+  filterTag = 'all',
 }) {
   const statCurrent = document.getElementById('stat-current');
   const statDeltaPrev = document.getElementById('stat-delta-prev');
@@ -100,8 +117,10 @@ export function renderAnalytics({
   const analysisCount = document.getElementById('analysis-count');
   const analysisTbody = document.getElementById('analysis-tbody');
   const bodyCompGrid = document.getElementById('body-comp-grid');
+  const goalContent = document.getElementById('goal-content');
 
-  const filteredDesc = filterByDays(records, days).sort(
+  const taggedAll = filterByTag(records, filterTag);
+  const filteredDesc = filterByDays(taggedAll, days).sort(
     (a, b) => Date.parse(b.recordedAt) - Date.parse(a.recordedAt)
   );
   const filteredAsc = [...filteredDesc].reverse();
@@ -113,6 +132,7 @@ export function renderAnalytics({
   const metricDesc = [...metricAsc].reverse();
 
   analysisCount.textContent = String(filteredDesc.length);
+  renderGoalProgress(goalContent, taggedAll.length ? taggedAll : records, goalKg);
   renderBodyComp(bodyCompGrid, records, heightCm);
 
   if (metricDesc.length === 0) {
@@ -160,6 +180,137 @@ export function renderAnalytics({
   }
 
   renderAnalysisTable(analysisTbody, filteredDesc, heightCm);
+}
+
+function computeWeeklySlopeKg(ascRecords) {
+  if (!ascRecords || ascRecords.length < 2) return null;
+  const t0 = Date.parse(ascRecords[0].recordedAt);
+  const tLast = Date.parse(ascRecords[ascRecords.length - 1].recordedAt);
+  const spanDays = (tLast - t0) / 86400000;
+  if (spanDays < 2) return null;
+
+  const xs = ascRecords.map((r) => (Date.parse(r.recordedAt) - t0) / (7 * 86400000));
+  const ys = ascRecords.map((r) => Number(r.weightKg));
+  const n = xs.length;
+  const meanX = xs.reduce((a, b) => a + b, 0) / n;
+  const meanY = ys.reduce((a, b) => a + b, 0) / n;
+
+  let num = 0;
+  let den = 0;
+  for (let i = 0; i < n; i++) {
+    const dx = xs[i] - meanX;
+    num += dx * (ys[i] - meanY);
+    den += dx * dx;
+  }
+  if (den < 1e-6) return null;
+  return num / den;
+}
+
+function renderGoalProgress(container, records, goalKg) {
+  if (!container) return;
+  if (!goalKg || !Number.isFinite(goalKg)) {
+    container.innerHTML =
+      '<p class="empty-msg">Defina uma meta em kg acima para acompanhar a barra de progresso e a previsão em semanas.</p>';
+    return;
+  }
+
+  const sortedDesc = [...records].sort(
+    (a, b) => Date.parse(b.recordedAt) - Date.parse(a.recordedAt)
+  );
+  if (sortedDesc.length === 0) {
+    container.innerHTML =
+      '<p class="empty-msg">Registre pelo menos uma pesagem para acompanhar sua meta.</p>';
+    return;
+  }
+
+  const current = Number(sortedDesc[0].weightKg);
+  const diffToGoal = current - goalKg; // > 0 precisa perder; < 0 precisa ganhar
+  const absRemaining = Math.abs(diffToGoal);
+  const isReached = absRemaining <= 0.1;
+
+  // Baseline nos últimos 90 dias (ou histórico completo se vazio)
+  const recent90 = filterByDays(sortedDesc, 90);
+  const refPool = recent90.length >= 2 ? recent90 : sortedDesc;
+  const refWeights = refPool.map((r) => Number(r.weightKg));
+  let startWeight = diffToGoal >= 0 ? Math.max(...refWeights) : Math.min(...refWeights);
+
+  if (Math.abs(startWeight - current) < 0.05 && sortedDesc.length > refPool.length) {
+    const allWeights = sortedDesc.map((r) => Number(r.weightKg));
+    startWeight = diffToGoal >= 0 ? Math.max(...allWeights) : Math.min(...allWeights);
+  }
+
+  let pct = 0;
+  if (isReached) {
+    pct = 100;
+  } else if (diffToGoal > 0 && startWeight > goalKg) {
+    pct = Math.max(0, Math.min(100, ((startWeight - current) / (startWeight - goalKg)) * 100));
+  } else if (diffToGoal < 0 && startWeight < goalKg) {
+    pct = Math.max(0, Math.min(100, ((current - startWeight) / (goalKg - startWeight)) * 100));
+  }
+
+  // Ritmo semanal nos últimos 30 dias (ou 90 dias se menos de 2 dias de span em 30d)
+  const recent30Asc = filterByDays(sortedDesc, 30).reverse();
+  const recent90Asc = recent90.slice().reverse();
+  let slope = computeWeeklySlopeKg(recent30Asc);
+  let windowLabel = '30d';
+  if (slope === null) {
+    slope = computeWeeklySlopeKg(recent90Asc);
+    windowLabel = '90d';
+  }
+
+  let paceText = 'Aguardando mais dias';
+  let forecastText = 'Pese-se em dias diferentes';
+
+  if (isReached) {
+    paceText = slope != null ? `${slope > 0 ? '+' : ''}${slope.toFixed(2)} kg/sem (${windowLabel})` : 'Meta alcançada';
+    forecastText = 'Meta atingida!';
+  } else if (slope !== null) {
+    const sign = slope > 0 ? '+' : '';
+    paceText = `${sign}${slope.toFixed(2)} kg/sem (${windowLabel})`;
+    const movingTowardGoal =
+      (diffToGoal > 0 && slope <= -0.05) || (diffToGoal < 0 && slope >= 0.05);
+
+    if (movingTowardGoal) {
+      const weeks = absRemaining / Math.abs(slope);
+      if (weeks > 156) {
+        forecastText = '> 3 anos nesse ritmo';
+      } else {
+        const etaDate = new Date(Date.now() + weeks * 7 * 86400000).toLocaleDateString('pt-BR', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+        });
+        const wRounded = Math.max(1, Math.round(weeks));
+        forecastText = `~${wRounded} ${wRounded === 1 ? 'semana' : 'semanas'} (${etaDate})`;
+      }
+    } else {
+      forecastText = 'Ritmo atual não aproxima da meta';
+    }
+  }
+
+  const mainLabel = isReached
+    ? `Meta de ${goalKg.toFixed(1)} kg atingida!`
+    : `${current.toFixed(2)} kg → ${goalKg.toFixed(1)} kg (faltam ${absRemaining.toFixed(2)} kg)`;
+
+  container.innerHTML = `
+    <div class="goal-summary-row">
+      <span class="goal-main-text">${mainLabel}</span>
+      <span class="goal-pct">${Math.round(pct)}%</span>
+    </div>
+    <div class="progress-track" role="progressbar" aria-valuenow="${Math.round(pct)}" aria-valuemin="0" aria-valuemax="100">
+      <div class="progress-fill ${isReached ? 'done' : ''}" style="width:${pct.toFixed(1)}%"></div>
+    </div>
+    <div class="goal-meta-grid">
+      <div class="goal-forecast-box">
+        Ritmo semanal
+        <strong>${paceText}</strong>
+      </div>
+      <div class="goal-forecast-box">
+        Previsão estimada
+        <strong>${forecastText}</strong>
+      </div>
+    </div>
+  `;
 }
 
 function renderBodyComp(gridEl, records, heightCm) {
@@ -343,7 +494,8 @@ function renderSvgChart({
       hour: '2-digit',
       minute: '2-digit',
     });
-    selectedEl.textContent = `${dt} — ${pt.value.toFixed(meta.decimals)}${suffix}`;
+    const tagTxt = pt.record.contextTag ? ` · ${formatTagLabel(pt.record.contextTag)}` : '';
+    selectedEl.textContent = `${dt}${tagTxt} — ${pt.value.toFixed(meta.decimals)}${suffix}`;
   };
   showPoint(latest);
 
@@ -383,9 +535,13 @@ function renderAnalysisTable(tbody, descRecords, heightCm) {
       minute: '2-digit',
     });
 
+    const tagBadge = r.contextTag
+      ? `<span class="tag-badge">${formatTagLabel(r.contextTag)}</span>`
+      : '';
+
     const tr = document.createElement('tr');
     tr.innerHTML = `
-      <td>${dt}</td>
+      <td>${dt}${tagBadge}</td>
       <td><strong>${r.weightKg.toFixed(2)} kg</strong></td>
       <td class="${deltaClass(delta)}">${formatDelta(delta, 'kg')}</td>
       <td>${bmi != null ? bmi.toFixed(1) : '--'}</td>

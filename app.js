@@ -1,15 +1,16 @@
-import { formatHex, parseScaleBytes } from './parser.js?v=15';
+import { formatHex, parseScaleBytes } from './parser.js?v=16';
 import {
   deleteCloudRecord,
   fetchCloudRecords,
   upsertCloudRecord,
-} from './supabase_sync.js?v=15';
+} from './supabase_sync.js?v=16';
 import {
   bmiCategory,
   computeBmi,
   computeUsNavyBodyFat,
+  formatTagLabel,
   renderAnalytics,
-} from './analytics.js?v=15';
+} from './analytics.js?v=16';
 
 const STORAGE_KEY = 'okok_web_weight_records_v1';
 const SAVED_SCALE_KEY = 'okok_saved_scale_v1';
@@ -66,6 +67,8 @@ let connectedDeviceName = null;
 let activeDevice = null;
 let currentPeriodDays = 30;
 let currentMetric = 'weightKg';
+let currentFilterTag = 'all';
+let selectedContextTag = null;
 let heightCm = Number(localStorage.getItem(HEIGHT_KEY)) || 188;
 let goalKg = Number(localStorage.getItem(GOAL_KEY)) || null;
 let userSex = localStorage.getItem(SEX_KEY) || 'M';
@@ -160,6 +163,7 @@ async function addRecord({
     neckCm: tape.neckCm,
     hipCm: tape.hipCm,
     navyBodyFatPct: tape.navyBodyFatPct,
+    contextTag: selectedContextTag,
     recordedAt: new Date().toISOString(),
     source,
     deviceName,
@@ -232,6 +236,7 @@ function refreshAnalytics() {
     metric: currentMetric,
     goalKg,
     heightCm,
+    filterTag: currentFilterTag,
   });
 }
 
@@ -275,9 +280,12 @@ function renderHistory() {
       minute: '2-digit',
     });
 
+    const tagBadge = r.contextTag
+      ? `<span class="tag-badge">${formatTagLabel(r.contextTag)}</span>`
+      : '';
     const info = document.createElement('div');
     info.innerHTML = `
-      <div class="history-weight">${r.weightKg.toFixed(2)} kg</div>
+      <div class="history-weight">${r.weightKg.toFixed(2)} kg${tagBadge}</div>
       <div class="history-meta">${dateStr} • ${r.source === 'ble' ? (r.deviceName || 'BLE') : 'Manual'}</div>
     `;
 
@@ -767,6 +775,26 @@ document.querySelectorAll('.metric-btn').forEach((btn) => {
   });
 });
 
+document.querySelectorAll('.tag-chip').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const tag = btn.getAttribute('data-tag');
+    selectedContextTag = selectedContextTag === tag ? null : tag;
+    document.querySelectorAll('.tag-chip').forEach((b) => {
+      b.classList.toggle('active', b.getAttribute('data-tag') === selectedContextTag);
+    });
+  });
+});
+
+document.querySelectorAll('.tag-filter-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    currentFilterTag = btn.getAttribute('data-filter-tag') || 'all';
+    document
+      .querySelectorAll('.tag-filter-btn')
+      .forEach((b) => b.classList.toggle('active', b === btn));
+    refreshAnalytics();
+  });
+});
+
 if (chkAutoSave) {
   chkAutoSave.checked = localStorage.getItem(AUTO_SAVE_KEY) === 'true';
   chkAutoSave.addEventListener('change', () => {
@@ -788,13 +816,15 @@ if (inputHeight) {
 
 if (inputGoal) {
   inputGoal.value = goalKg ? String(goalKg) : '';
-  inputGoal.addEventListener('change', () => {
+  const updateGoal = () => {
     const v = Number(inputGoal.value);
     goalKg = v >= 30 && v <= 200 ? v : null;
     if (goalKg) localStorage.setItem(GOAL_KEY, String(goalKg));
     else localStorage.removeItem(GOAL_KEY);
     refreshAnalytics();
-  });
+  };
+  inputGoal.addEventListener('change', updateGoal);
+  inputGoal.addEventListener('input', updateGoal);
 }
 
 if (selectSex) {
